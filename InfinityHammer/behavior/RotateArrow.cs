@@ -12,14 +12,13 @@ public class RotateArrow : MonoBehaviour
   private const float Margin = 0.25f;
   private const float Speed = 1f;
   private const float Scale = 0.6f;
-  private const float Interval = 5f;
+  private const float FadeOut = 0.5f;
   private static readonly Color[] AxisColors = [Color.red, Color.green, Color.blue];
   private static RotateArrow? Instance;
   private static GameObject? LastGhost;
   private static int LastYaw;
   private static int LastAxis = -1;
   private static float LastSign;
-  private static float LastShown = float.MinValue;
 #nullable disable
   private GameObject Ghost;
   private Renderer Renderer;
@@ -53,13 +52,12 @@ public class RotateArrow : MonoBehaviour
   {
     if (PlaceRotation.Comfy != null || PlaceRotation.Reloaded != null || sign == 0f) return;
     sign = Mathf.Sign(sign);
-    if (axis == LastAxis && sign == LastSign && Time.time - LastShown < Interval) return;
+    if (Instance && axis == LastAxis && sign == LastSign) return;
     var ghost = HammerHelper.GetPlacementGhost();
     if (Instance) Destroy(Instance!.gameObject);
     if (!ghost || Configuration.HideRotateArrow) return;
     LastAxis = axis;
     LastSign = sign;
-    LastShown = Time.time;
     Instance = new GameObject("RotateArrow").AddComponent<RotateArrow>();
     Instance.Init(ghost, axis, sign, world);
   }
@@ -106,7 +104,7 @@ public class RotateArrow : MonoBehaviour
   {
     Timer += Time.deltaTime;
     var player = Player.m_localPlayer;
-    if (!player || !Ghost || Ghost != player.m_placementGhost || Timer >= Blinks * BlinkTime)
+    if (!player || !Ghost || Ghost != player.m_placementGhost || Timer >= Blinks * BlinkTime + FadeOut)
     {
       Destroy(gameObject);
       return;
@@ -121,7 +119,9 @@ public class RotateArrow : MonoBehaviour
     transform.position = Ghost.transform.position + rotation * LocalCenter;
     transform.rotation = rotation;
 
-    var fade = Mathf.Sin(Mathf.PI * Timer / BlinkTime);
+    var peak = (Blinks - 0.5f) * BlinkTime;
+    var time = Timer <= peak ? Timer : peak + (Timer - peak) * BlinkTime / (BlinkTime + 2f * FadeOut);
+    var fade = Mathf.Sin(Mathf.PI * time / BlinkTime);
     for (var i = 0; i < Heads; i++)
     {
       var phase = Mathf.Repeat((float)i / Heads + Timer * Speed / (Mathf.PI * Radius), 1f);
