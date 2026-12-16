@@ -9,12 +9,17 @@ public class RotateArrow : MonoBehaviour
   private const float BlinkTime = 1f;
   private const int Blinks = 2;
   private const float Spacing = 0.75f;
-  private const float Margin = 0.5f;
-  private const float Speed = 1.5f;
+  private const float Margin = 0.25f;
+  private const float Speed = 1f;
+  private const float Scale = 0.6f;
+  private const float Interval = 5f;
   private static readonly Color[] AxisColors = [Color.red, Color.green, Color.blue];
   private static RotateArrow? Instance;
   private static GameObject? LastGhost;
   private static int LastYaw;
+  private static int LastAxis = -1;
+  private static float LastSign;
+  private static float LastShown = float.MinValue;
 #nullable disable
   private GameObject Ghost;
   private Renderer Renderer;
@@ -47,11 +52,16 @@ public class RotateArrow : MonoBehaviour
   public static void Show(int axis, float sign, bool world = false)
   {
     if (PlaceRotation.Comfy != null || PlaceRotation.Reloaded != null || sign == 0f) return;
+    sign = Mathf.Sign(sign);
+    if (axis == LastAxis && sign == LastSign && Time.time - LastShown < Interval) return;
     var ghost = HammerHelper.GetPlacementGhost();
     if (Instance) Destroy(Instance!.gameObject);
     if (!ghost || Configuration.HideRotateArrow) return;
+    LastAxis = axis;
+    LastSign = sign;
+    LastShown = Time.time;
     Instance = new GameObject("RotateArrow").AddComponent<RotateArrow>();
-    Instance.Init(ghost, axis, Mathf.Sign(sign), world);
+    Instance.Init(ghost, axis, sign, world);
   }
 
   private void Init(GameObject ghost, int axis, float sign, bool world)
@@ -77,9 +87,11 @@ public class RotateArrow : MonoBehaviour
     Axis = Vector3.zero;
     Axis[axis] = 1f;
     if (world) Axis = Quaternion.Inverse(rotation) * Vector3.up;
-    Start = Vector3.Cross(Axis, Mathf.Abs(Axis.y) < 0.9f ? Vector3.up : Vector3.forward).normalized;
+    var view = Quaternion.Inverse(rotation) * (GameCamera.instance.transform.position - ghost.transform.position) - LocalCenter;
+    Start = Vector3.ProjectOnPlane(view, Axis).normalized;
+    if (Start == Vector3.zero) Start = Vector3.Cross(Axis, Mathf.Abs(Axis.y) < 0.9f ? Vector3.up : Vector3.forward).normalized;
     Radius = Vector3.ProjectOnPlane(area.extents, Axis).magnitude + Margin;
-    Heads = Mathf.CeilToInt(2f * Mathf.PI * Radius / Spacing);
+    Heads = Mathf.CeilToInt(Mathf.PI * Radius / Spacing);
     Vertices = new Vector3[Heads * MoveArrow.Head.Length];
     Colors = new Color[Heads * MoveArrow.Head.Length];
     UpdateVisual();
@@ -110,17 +122,18 @@ public class RotateArrow : MonoBehaviour
     transform.rotation = rotation;
 
     var fade = Mathf.Sin(Mathf.PI * Timer / BlinkTime);
-    var color = new Color(1f, 1f, 1f, fade * fade);
-    var shade = new Color(0.5f, 0.5f, 0.5f, fade * fade);
     for (var i = 0; i < Heads; i++)
     {
-      var angle = Sign * (360f * i / Heads + Mathf.Rad2Deg * Timer * Speed / Radius);
-      var turn = Quaternion.AngleAxis(angle, Axis);
+      var phase = Mathf.Repeat((float)i / Heads + Timer * Speed / (Mathf.PI * Radius), 1f);
+      var alpha = fade * fade * Mathf.Sin(Mathf.PI * phase);
+      var color = new Color(1f, 1f, 1f, alpha);
+      var shade = new Color(0.5f, 0.5f, 0.5f, alpha);
+      var turn = Quaternion.AngleAxis(Sign * (180f * phase - 90f), Axis);
       var position = turn * Start * Radius;
       var head = Quaternion.LookRotation(turn * Vector3.Cross(Axis, Start) * Sign, Axis);
       for (var j = 0; j < MoveArrow.Head.Length; j++)
       {
-        Vertices[i * MoveArrow.Head.Length + j] = position + head * MoveArrow.Head[j];
+        Vertices[i * MoveArrow.Head.Length + j] = position + head * (Scale * MoveArrow.Head[j]);
         Colors[i * MoveArrow.Head.Length + j] = j < 6 ? color : shade;
       }
     }
