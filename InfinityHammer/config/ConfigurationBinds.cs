@@ -49,6 +49,7 @@ public partial class Configuration
   public static ConfigEntry<string> moveAmountLarge;
   public static ConfigEntry<string> gridPrecision;
   public static ConfigEntry<string> rotateAmount;
+  public static ConfigEntry<string> rotateStep;
 #nullable enable
   public static float RotateAmount => Parse.Float(rotateAmount.Value, 22.5f);
   private static bool WarnedMoveMode = false;
@@ -66,7 +67,10 @@ public partial class Configuration
     moveAmount = wrapper.Bind(section, "Move amount", "0.1", "Meters to move with move binds.");
     moveAmountLarge = wrapper.Bind(section, "Move amount large", "1", "Meters to move with large move binds.");
     gridPrecision = wrapper.Bind(section, "Grid precision", "1", "Grid precision in meters.");
-    rotateAmount = wrapper.Bind(section, "Rotate amount", "22.5", "Degrees to rotate with rotate binds. Also the rotation step without Gizmo mod. For example 22.5 is 16 steps per full turn.");
+    rotateAmount = wrapper.Bind(section, "Rotate amount", "22.5", "Degrees to rotate with rotate binds. Also the rotation step without Gizmo mod.");
+    rotateStep = wrapper.Bind(section, "Rotate step", "16", "Rotate steps per full turn. Changes with Rotate amount.");
+    rotateAmount.SettingChanged += (s, e) => SyncRotate(rotateStep, rotateAmount);
+    rotateStep.SettingChanged += (s, e) => SyncRotate(rotateAmount, rotateStep);
 
     buildScale = wrapper.BindWheelCommand("hammer_zoom 5%", section, "Build scaling (mouse wheel)", new KeyboardShortcut(KeyCode.LeftShift), "Changes the selection scale.", "build");
     zoopForward = wrapper.BindWheelCommand("hammer_zoop_forward auto", section, "Zooping forward (mouse wheel)", new KeyboardShortcut(KeyCode.None), "Zoops next to each other.", "build");
@@ -104,5 +108,10 @@ public partial class Configuration
     redo = wrapper.BindCommand("redo", section, "Redo", new KeyboardShortcut(KeyCode.Keypad9), "Redo actions.");
     grid = wrapper.BindCommand(() => $"hammer_grid {gridPrecision.Value} 0,0,0", section, "Grid", new KeyboardShortcut(KeyCode.None), "Toggles grid.", "build, command");
     gridHold = wrapper.BindCommand(() => $"hammer_grid {gridPrecision.Value} 0,0,0", section, "Grid hold", new KeyboardShortcut(KeyCode.None), "Enables grid when keys are down.", "hammer_grid", "build, command");
+  }
+  private static void SyncRotate(ConfigEntry<string> target, ConfigEntry<string> source)
+  {
+    var value = Parse.Float(source.Value, 0f);
+    if (value > 0f) target.Value = (360f / value).ToString("0.###", CultureInfo.InvariantCulture);
   }
 }
